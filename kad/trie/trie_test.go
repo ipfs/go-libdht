@@ -1,7 +1,9 @@
 package trie
 
 import (
+	"fmt"
 	"math/rand"
+	"slices"
 	"testing"
 
 	"github.com/ipfs/go-libdht/kad"
@@ -731,6 +733,224 @@ func TestClosest(t *testing.T) {
 		require.Equal(t, len(keys), len(found))
 		requireEntriesOrdered(t, keys[3], found)
 	})
+}
+
+func TestClosestCount(t *testing.T) {
+	keys := []kadtest.Key8{1, 2, 3, 4, 200}
+	tr, err := trieFromKeys[kadtest.Key8, int](keys)
+	require.NoError(t, err)
+	single, err := trieFromKeys[kadtest.Key8, int]([]kadtest.Key8{7})
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name string
+		tr   *Trie[kadtest.Key8, int]
+		n    int
+		want []kadtest.Key8
+	}{
+		{name: "empty trie", tr: New[kadtest.Key8, int](), n: 3, want: []kadtest.Key8{}},
+		{name: "zero", tr: tr, n: 0, want: []kadtest.Key8{}},
+		{name: "negative", tr: tr, n: -1, want: []kadtest.Key8{}},
+		{name: "single key zero", tr: single, n: 0, want: []kadtest.Key8{}},
+		{name: "single key one", tr: single, n: 1, want: []kadtest.Key8{7}},
+		{name: "one", tr: tr, n: 1, want: []kadtest.Key8{1}},
+		{name: "size", tr: tr, n: 5, want: []kadtest.Key8{1, 2, 3, 4, 200}},
+		{name: "more than size", tr: tr, n: 9, want: []kadtest.Key8{1, 2, 3, 4, 200}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			found := Closest(tc.tr, kadtest.Key8(0), tc.n)
+			require.NotNil(t, found)
+			got := make([]kadtest.Key8, len(found))
+			for i, e := range found {
+				got[i] = e.Key
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestByDistance(t *testing.T) {
+	keys := []kadtest.Key8{0b00010000, 0b00100000, 0b00000110, 0b00000101, 0b10000000}
+
+	mutable := New[kadtest.Key8, int]()
+	for i, kk := range keys {
+		mutable.Add(kk, i)
+	}
+	immutable := New[kadtest.Key8, int]()
+	for i, kk := range keys {
+		immutable, _ = Add(immutable, kk, i)
+	}
+	many := New[kadtest.Key8, int]()
+	entries := make([]Entry[kadtest.Key8, int], len(keys))
+	for i, kk := range keys {
+		entries[i] = Entry[kadtest.Key8, int]{Key: kk, Data: i}
+	}
+	many.AddMany(entries...)
+	removed := mutable.Copy()
+	removed.Remove(0b00000101)
+	removed.Remove(0b00100000)
+	single := New[kadtest.Key8, int]()
+	single.Add(0b01000000, 7)
+
+	testCases := []struct {
+		name   string
+		tr     *Trie[kadtest.Key8, int]
+		target kadtest.Key8
+		limit  int // the number of keys after which the loop breaks, zero to run to the end
+		want   []kadtest.Key8
+		data   []int
+	}{
+		{name: "empty", tr: New[kadtest.Key8, int](), target: 0, want: nil},
+		{name: "single", tr: single, target: 0, want: []kadtest.Key8{0b01000000}, data: []int{7}},
+		{
+			name:   "target absent",
+			tr:     mutable,
+			target: 0b00000100,
+			want:   []kadtest.Key8{0b00000101, 0b00000110, 0b00010000, 0b00100000, 0b10000000},
+			data:   []int{3, 2, 0, 1, 4},
+		},
+		{
+			name:   "target present",
+			tr:     mutable,
+			target: 0b00100000,
+			want:   []kadtest.Key8{0b00100000, 0b00000101, 0b00000110, 0b00010000, 0b10000000},
+			data:   []int{1, 3, 2, 0, 4},
+		},
+		{
+			name:   "far target",
+			tr:     mutable,
+			target: 0b11111111,
+			want:   []kadtest.Key8{0b10000000, 0b00100000, 0b00010000, 0b00000110, 0b00000101},
+			data:   []int{4, 1, 0, 2, 3},
+		},
+		{
+			name:   "immutable add",
+			tr:     immutable,
+			target: 0b00000100,
+			want:   []kadtest.Key8{0b00000101, 0b00000110, 0b00010000, 0b00100000, 0b10000000},
+			data:   []int{3, 2, 0, 1, 4},
+		},
+		{
+			name:   "add many",
+			tr:     many,
+			target: 0b00000100,
+			want:   []kadtest.Key8{0b00000101, 0b00000110, 0b00010000, 0b00100000, 0b10000000},
+			data:   []int{3, 2, 0, 1, 4},
+		},
+		{
+			name:   "after remove",
+			tr:     removed,
+			target: 0b00000100,
+			want:   []kadtest.Key8{0b00000110, 0b00010000, 0b10000000},
+			data:   []int{2, 0, 4},
+		},
+		{
+			name:   "break after two",
+			tr:     mutable,
+			target: 0b00000100,
+			limit:  2,
+			want:   []kadtest.Key8{0b00000101, 0b00000110},
+			data:   []int{3, 2},
+		},
+		{
+			name:   "break after first",
+			tr:     mutable,
+			target: 0b00000100,
+			limit:  1,
+			want:   []kadtest.Key8{0b00000101},
+			data:   []int{3},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []kadtest.Key8
+			var data []int
+			for kk, d := range ByDistance(tc.tr, tc.target) {
+				got = append(got, kk)
+				data = append(data, d)
+				if len(got) == tc.limit {
+					break
+				}
+			}
+			require.Equal(t, tc.want, got)
+			require.Equal(t, tc.data, data)
+		})
+	}
+}
+
+// TestByDistanceMatchesSort checks that ByDistance yields every key of a random trie in the order
+// given by sorting all keys by their XOR distance from a random target.
+func TestByDistanceMatchesSort(t *testing.T) {
+	rng := rand.New(rand.NewSource(5))
+	for range 200 {
+		keys := make([]kadtest.Key32, rng.Intn(300))
+		tr := New[kadtest.Key32, int]()
+		for i := range keys {
+			keys[i] = kadtest.Key32(rng.Uint32())
+			tr.Add(keys[i], i)
+		}
+		target := kadtest.Key32(rng.Uint32())
+		if len(keys) > 0 && rng.Intn(2) == 0 {
+			target = keys[rng.Intn(len(keys))]
+		}
+
+		want := slices.Clone(keys)
+		slices.SortFunc(want, func(a, b kadtest.Key32) int {
+			return target.Xor(a).Compare(target.Xor(b))
+		})
+		want = slices.Compact(want)
+
+		var got []kadtest.Key32
+		for kk := range ByDistance(tr, target) {
+			got = append(got, kk)
+		}
+		if len(want) == 0 {
+			want = nil
+		}
+		require.Equal(t, want, got, "target %v", target)
+	}
+}
+
+func TestByDistanceDoesNotAllocate(t *testing.T) {
+	tr := New[kadtest.Key32, int]()
+	for i := range 1000 {
+		tr.Add(kadtest.RandomKey(), i)
+	}
+	target := kadtest.RandomKey()
+
+	allocs := testing.AllocsPerRun(10, func() {
+		for range ByDistance(tr, target) {
+		}
+	})
+	require.Zero(t, allocs)
+}
+
+func BenchmarkClosest(b *testing.B) {
+	for _, size := range []int{100, 1000, 10000} {
+		keys := make([]kadtest.Key32, size)
+		for i := range keys {
+			keys[i] = kadtest.RandomKey()
+		}
+		tr := New[kadtest.Key32, int]()
+		for i, kk := range keys {
+			tr.Add(kk, i)
+		}
+		targets := make([]kadtest.Key32, 64)
+		for i := range targets {
+			targets[i] = kadtest.RandomKey()
+		}
+		for _, n := range []int{20, size} {
+			b.Run(fmt.Sprintf("size=%d/n=%d", size, n), func(b *testing.B) {
+				b.ReportAllocs()
+				for i := 0; b.Loop(); i++ {
+					Closest(tr, targets[i%len(targets)], n)
+				}
+			})
+		}
+	}
 }
 
 func BenchmarkBuildTrieMutable(b *testing.B) {
