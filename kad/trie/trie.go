@@ -2,6 +2,7 @@
 package trie
 
 import (
+	"iter"
 	"slices"
 
 	"github.com/ipfs/go-libdht/kad"
@@ -380,12 +381,24 @@ func findFromDepth[K kad.Key[K], D any](tr *Trie[K, D], depth int, target K) (*T
 	}
 }
 
+// maxClosestPrealloc is the largest number of entries [Closest] reserves space for before it
+// walks the trie, so that a large n does not allocate more than the trie holds.
+const maxClosestPrealloc = 256
+
+// Closest returns up to n entries of tr in order of increasing XOR distance from target. It
+// returns an empty slice when n is zero or negative.
 func Closest[K kad.Key[K], D any](tr *Trie[K, D], target K, n int) []Entry[K, D] {
-	closestEntries := closestAtDepth(tr, target, n, 0)
-	if len(closestEntries) == 0 {
+	if n <= 0 {
 		return []Entry[K, D]{}
 	}
-	return closestEntries
+	entries := make([]Entry[K, D], 0, min(n, maxClosestPrealloc))
+	for kk, d := range ByDistance(tr, target) {
+		entries = append(entries, Entry[K, D]{Key: kk, Data: d})
+		if len(entries) == n {
+			break
+		}
+	}
+	return entries
 }
 
 type Entry[K kad.Key[K], D any] struct {
@@ -393,30 +406,29 @@ type Entry[K kad.Key[K], D any] struct {
 	Data D
 }
 
-func closestAtDepth[K kad.Key[K], D any](t *Trie[K, D], target K, n int, depth int) []Entry[K, D] {
+// ByDistance returns an iterator over the keys of tr and their data in order of increasing XOR
+// distance from target. The iterator walks the trie as it yields, so stopping early visits only
+// the part of the trie that holds the keys yielded.
+func ByDistance[K kad.Key[K], D any](tr *Trie[K, D], target K) iter.Seq2[K, D] {
+	return func(yield func(K, D) bool) {
+		walkByDistance(tr, target, 0, yield)
+	}
+}
+
+func walkByDistance[K kad.Key[K], D any](t *Trie[K, D], target K, depth int, yield func(K, D) bool) bool {
 	if t.IsLeaf() {
 		if t.HasKey() {
-			// We've found a leaf
-			return []Entry[K, D]{
-				{Key: *t.Key(), Data: t.Data()},
-			}
+			return yield(*t.key, t.data)
 		}
-		// We've found an empty node?
-		return nil
+		return true
 	}
 
 	if depth > target.BitLen() {
 		// should not be possible
-		return nil
+		return true
 	}
 
-	// Find the closest direction.
 	dir := int(target.Bit(depth))
-	// Add peers from the closest direction first
-	found := closestAtDepth(t.Branch(dir), target, n, depth+1)
-	if len(found) == n {
-		return found
-	}
-	// Didn't find enough peers in the closest direction, try the other direction.
-	return append(found, closestAtDepth(t.Branch(1-dir), target, n-len(found), depth+1)...)
+	return walkByDistance(t.branch[dir], target, depth+1, yield) &&
+		walkByDistance(t.branch[1-dir], target, depth+1, yield)
 }

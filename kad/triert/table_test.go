@@ -178,6 +178,36 @@ func TestNearestPeers(t *testing.T) {
 	require.Equal(t, 2, len(peers))
 }
 
+func TestNearestPeersCount(t *testing.T) {
+	rt, err := New[kadtest.Key32](node0, nil)
+	require.NoError(t, err)
+	for _, n := range []node[kadtest.Key32]{node7, node8, node9, node10} {
+		rt.AddNode(n)
+	}
+	empty, err := New[kadtest.Key32](node0, nil)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name string
+		rt   *TrieRT[kadtest.Key32, node[kadtest.Key32]]
+		n    int
+		want []node[kadtest.Key32]
+	}{
+		{name: "empty table", rt: empty, n: 3, want: []node[kadtest.Key32]{}},
+		{name: "zero", rt: rt, n: 0, want: []node[kadtest.Key32]{}},
+		{name: "negative", rt: rt, n: -1, want: []node[kadtest.Key32]{}},
+		{name: "one", rt: rt, n: 1, want: []node[kadtest.Key32]{node9}},
+		{name: "size", rt: rt, n: 4, want: []node[kadtest.Key32]{node9, node8, node7, node10}},
+		{name: "more than size", rt: rt, n: 9, want: []node[kadtest.Key32]{node9, node8, node7, node10}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, tc.rt.NearestNodes(key0, tc.n))
+		})
+	}
+}
+
 func TestCplSize(t *testing.T) {
 	t.Run("empty", func(t *testing.T) {
 		rt, err := New[kadtest.Key32](node0, nil)

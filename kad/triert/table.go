@@ -95,19 +95,23 @@ func (rt *TrieRT[K, N]) RemoveKey(kk K) bool {
 
 // NearestNodes returns the n closest nodes to a given key.
 func (rt *TrieRT[K, N]) NearestNodes(target K, n int) []N {
-	this := rt.trie.Load().(*trie.Trie[K, N])
-	closestEntries := trie.Closest(this, target, n)
-	if len(closestEntries) == 0 {
+	if n <= 0 {
 		return []N{}
 	}
-
-	nodes := make([]N, 0, len(closestEntries))
-	for _, c := range closestEntries {
-		nodes = append(nodes, c.Data)
+	this := rt.trie.Load().(*trie.Trie[K, N])
+	nodes := make([]N, 0, min(n, maxNearestPrealloc))
+	for _, node := range trie.ByDistance(this, target) {
+		nodes = append(nodes, node)
+		if len(nodes) == n {
+			break
+		}
 	}
-
 	return nodes
 }
+
+// maxNearestPrealloc is the largest number of nodes [TrieRT.NearestNodes] reserves space for
+// before it walks the table, so that a large n does not allocate more than the table holds.
+const maxNearestPrealloc = 256
 
 func (rt *TrieRT[K, N]) GetNode(kk K) (N, bool) {
 	this := rt.trie.Load().(*trie.Trie[K, N])
