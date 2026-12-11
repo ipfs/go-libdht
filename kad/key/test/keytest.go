@@ -164,7 +164,7 @@ func (kt *KeyTester[K]) TestHexString(t *testing.T) {
 		v, err := strconv.ParseInt(string(str[i]), 16, 8)
 		require.NoError(t, err)
 		mask := uint(0x1)
-		for b := 0; b < 4; b++ {
+		for b := range 4 {
 			got := (uint(v) & mask) >> b
 			want := kt.KeyX.Bit(bitpos)
 			require.Equal(t, want, got, fmt.Sprintf("bit %d: (%04b & %04b)>>%d = %d, wanted kt.KeyX.Bit(%d)=%d", bitpos, uint(v), b, mask, (uint(v)&mask), bitpos, want))
