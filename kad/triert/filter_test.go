@@ -21,7 +21,7 @@ func TestBucketLimit20(t *testing.T) {
 	}
 
 	// Add 20 peers with cpl 3
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		success := rt.AddNode(nodes[i])
 		require.True(t, success)
 	}

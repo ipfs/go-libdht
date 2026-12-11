@@ -419,7 +419,7 @@ func TestTableConcurrentReadWrite(t *testing.T) {
 	wg.Add(workers)
 
 	// start workers to concurrently read and write the routing table
-	for i := 0; i < workers; i++ {
+	for range workers {
 		go func() {
 			defer wg.Done()
 			work := make([]*kadtest.ID[kadtest.Key32], len(nodes))
@@ -476,7 +476,7 @@ func BenchmarkChurn(b *testing.B) {
 func benchmarkBuildTable(n int) func(b *testing.B) {
 	return func(b *testing.B) {
 		nodes := make([]*kadtest.ID[kadtest.Key32], n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			nodes[i] = kadtest.NewID(kadtest.RandomKey())
 		}
 		b.ResetTimer()
@@ -497,7 +497,7 @@ func benchmarkBuildTable(n int) func(b *testing.B) {
 func benchmarkFindPositive(n int) func(b *testing.B) {
 	return func(b *testing.B) {
 		keys := make([]kadtest.Key32, n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			keys[i] = kadtest.RandomKey()
 		}
 		rt, err := New[kadtest.Key32](kadtest.NewID(key0), nil)
@@ -518,7 +518,7 @@ func benchmarkFindPositive(n int) func(b *testing.B) {
 func benchmarkFindNegative(n int) func(b *testing.B) {
 	return func(b *testing.B) {
 		keys := make([]kadtest.Key32, n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			keys[i] = kadtest.RandomKey()
 		}
 		rt, err := New[kadtest.Key32](kadtest.NewID(key0), nil)
@@ -530,7 +530,7 @@ func benchmarkFindNegative(n int) func(b *testing.B) {
 		}
 
 		unknown := make([]kadtest.Key32, n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			kk := kadtest.RandomKey()
 			if found, _ := rt.GetNode(kk); found != nil {
 				continue
@@ -549,7 +549,7 @@ func benchmarkFindNegative(n int) func(b *testing.B) {
 func benchmarkNearestPeers(n int) func(b *testing.B) {
 	return func(b *testing.B) {
 		keys := make([]kadtest.Key32, n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			keys[i] = kadtest.RandomKey()
 		}
 		rt, err := New[kadtest.Key32](kadtest.NewID(key0), nil)
@@ -570,7 +570,7 @@ func benchmarkNearestPeers(n int) func(b *testing.B) {
 func benchmarkChurn(n int) func(b *testing.B) {
 	return func(b *testing.B) {
 		universe := make([]*kadtest.ID[kadtest.Key32], n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			universe[i] = kadtest.NewID(kadtest.RandomKey())
 		}
 		rt, err := New[kadtest.Key32](kadtest.NewID(key0), nil)
