@@ -17,7 +17,7 @@ func (k Key) BitLen() int {
 }
 
 func (k Key) Bit(i int) uint {
-	if i < 0 || i > len(k) {
+	if i < 0 || i >= len(k) {
 		panic(key.BitPanicMsg)
 	}
 	if k[i] == '1' {
