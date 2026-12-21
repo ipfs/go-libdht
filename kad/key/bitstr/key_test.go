@@ -1,6 +1,7 @@
 package bitstr
 
 import (
+	"github.com/ipfs/go-libdht/kad/key"
 	"testing"
 
 	"github.com/ipfs/go-libdht/kad/key/test"
@@ -19,4 +20,18 @@ func TestBitStrKey7(t *testing.T) {
 	}
 
 	tester.RunTests(t)
+}
+
+func TestBitOutOfRangeAtLen(t *testing.T) {
+	k := Key("1010")
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("expected panic for index == len(k)")
+		}
+		if r != key.BitPanicMsg {
+			t.Fatalf("expected panic %q, got %v", key.BitPanicMsg, r)
+		}
+	}()
+	_ = k.Bit(len(k))
 }
